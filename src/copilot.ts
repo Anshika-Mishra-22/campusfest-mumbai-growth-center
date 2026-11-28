@@ -177,6 +177,17 @@ Rules:
 
 export interface ServerReply {
   text: string;
+  action?: CopilotProposal;
+  model?: string;
+}
+
+function tryParseAction(raw: string | undefined): CopilotProposal | undefined {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as CopilotProposal;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function callServer(q: string, ctx: CopilotContext, history: { role: string; text: string }[]): Promise<ServerReply> {
@@ -206,9 +217,13 @@ export async function callServer(q: string, ctx: CopilotContext, history: { role
     const errText = await res.text().catch(() => '');
     throw new Error(`Server error ${res.status}: ${errText.slice(0, 120)}`);
   }
-  const data = (await res.json()) as { text?: string; error?: string };
-  if (!data.text) throw new Error(data.error || 'Empty server response');
-  return { text: data.text };
+  const data = (await res.json()) as { reply?: string; action?: string; source?: string; model?: string; error?: string };
+  if (!data.reply) throw new Error(data.error || 'Empty server response');
+  return {
+    text: data.reply.replace(/<action>[\s\S]*?<\/action>/g, '').trim(),
+    action: tryParseAction(data.action),
+    model: data.model,
+  };
 }
 
 export function parseAction(text: string): CopilotProposal | undefined {

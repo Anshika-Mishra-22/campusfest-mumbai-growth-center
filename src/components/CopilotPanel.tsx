@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { Bot, Send, Sparkles, Check, X, AlertCircle, Loader2 } from 'lucide-react';
+import { Bot, Send, Check, X, AlertCircle, Loader2 } from 'lucide-react';
 import type { Campaign, DecisionLogEntry, ModeMeta, Task } from '../types';
-import { analyze, callServer, parseAction, type CopilotContext, type CopilotProposal, type CopilotResponse } from '../copilot';
+import { analyze, callServer, type CopilotContext, type CopilotProposal, type CopilotResponse } from '../copilot';
 import { inr, num } from '../analytics';
 
 interface CopilotPanelProps {
@@ -27,6 +27,7 @@ interface Message {
   proposal?: CopilotProposal;
   refused?: boolean;
   source: 'local' | 'server';
+  model?: string;
 }
 
 export function CopilotPanel({ campaigns, meta, tasks, decisions, onConfirm }: CopilotPanelProps) {
@@ -56,16 +57,17 @@ export function CopilotPanel({ campaigns, meta, tasks, decisions, onConfirm }: C
 
     let resp: CopilotResponse;
     let source: 'local' | 'server' = 'local';
+    let model: string | undefined;
     try {
       const reply = await callServer(query, ctx, history);
-      const proposal = parseAction(reply.text);
       resp = {
-        text: reply.text.replace(/<action>[\s\S]*?<\/action>/g, '').trim(),
+        text: reply.text,
         observed: [],
         assumptions: [],
-        proposal,
+        proposal: reply.action,
       };
       source = 'server';
+      model = reply.model;
     } catch {
       resp = analyze(query, ctx);
       source = 'local';
@@ -79,6 +81,7 @@ export function CopilotPanel({ campaigns, meta, tasks, decisions, onConfirm }: C
       proposal: resp.proposal,
       refused: resp.refused,
       source,
+      model,
     };
     setMessages((m) => [...m, replyMsg]);
     if (resp.proposal) setPending(resp.proposal);
@@ -150,8 +153,9 @@ export function CopilotPanel({ campaigns, meta, tasks, decisions, onConfirm }: C
                 </div>
               )}
               {m.source === 'server' && (
-                <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-[var(--accent)]">
-                  <Sparkles size={10} /> Grounded via Gemini
+                <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse-subtle" />
+                  Gemini Live{m.model ? ` · ${m.model}` : ''}
                 </div>
               )}
             </div>
