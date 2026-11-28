@@ -155,7 +155,7 @@ export function CopilotPanel({ campaigns, meta, tasks, decisions, onConfirm }: C
               {m.source === 'server' && (
                 <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                   <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse-subtle" />
-                  Gemini Live{m.model ? ` · ${m.model}` : ''}
+                  CampusFest AI{m.model ? ` · ${m.model}` : ''}
                 </div>
               )}
             </div>
