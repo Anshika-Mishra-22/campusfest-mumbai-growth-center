@@ -17,7 +17,6 @@ export default async function handler(req: any, res: any) {
     const tasks = Array.isArray(body.tasks) ? body.tasks : [];
     const decisionLog = Array.isArray(body.decisionLog) ? body.decisionLog : [];
 
-    // Pre-compute exact live totals and exact best/worst spend channels on server
     const totalSpend = campaigns.reduce((s: number, c: any) => s + (Number(c.spend) ? Number(c.spend) : 0), 0);
     const totalBudget = campaigns.reduce((s: number, c: any) => s + (Number(c.budget) ? Number(c.budget) : 0), 0);
     const totalRegs = campaigns.reduce((s: number, c: any) => s + (Number(c.registrations) ? Number(c.registrations) : 0), 0);
@@ -53,8 +52,8 @@ export default async function handler(req: any, res: any) {
       worstSpendChannel,
     };
 
-    // Only attach a Confirm & Execute card when the user asks for an action or fix
-    const wantsAction = /(pause|shift|move|reallocate|cut|recommend|propose|fix|what should|leak)/i.test(message);
+    // Trigger Confirm & Execute ONLY on explicit action commands (pause / shift / move / reallocate)
+    const wantsAction = /(pause|shift|move|reallocate)/i.test(message);
 
     const buildProposal = (q: string): any => {
       if (!wantsAction) return null;
@@ -62,7 +61,7 @@ export default async function handler(req: any, res: any) {
       const best = bestSpendChannel;
       const worst = worstSpendChannel;
 
-      if (lower.includes('shift') || lower.includes('move') || lower.includes('reallocate') || lower.includes('leak') || lower.includes('recommend')) {
+      if (lower.includes('shift') || lower.includes('move') || lower.includes('reallocate')) {
         const amtMatch = q.match(/(\d[\d,]*)/);
         const amount = amtMatch ? parseInt(amtMatch[1].replace(/,/g, ''), 10) : 30000;
         const mentioned = campaigns.filter((c: any) => lower.includes(String(c.name ? c.name : '').toLowerCase()));
