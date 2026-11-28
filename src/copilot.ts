@@ -91,3 +91,45 @@ RECENT_CHAT: ${JSON.stringify(history.slice(-6))}`;
       try {
         const r = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `${systemPrompt}\n\nUser Question: ${message}` }] }]
+            })
+          }
+        );
+        clearTimeout(timer);
+        if (!r.ok) {
+          lastErr += `${model}: HTTP ${r.status} | `;
+          continue;
+        }
+        const data: any = await r.json();
+        let text: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        let actionObj: any = null;
+        const match = text.match(/<action>([\s\S]*?)<\/action>/);
+        if (match) {
+          try { actionObj = JSON.parse(match[1].trim()); } catch {}
+          text = text.replace(/<action>[\s\S]*?<\/action>/, '').trim();
+        }
+        if (!actionObj) {
+          actionObj = buildProposalIfRequested(message);
+        }
+        return res.status(200).json({
+          reply: text,
+          action: actionObj ? JSON.stringify(actionObj) : undefined,
+          source: 'gemini',
+          model: 'Live Data'
+        });
+      } catch (e: any) {
+        clearTimeout(timer);
+        lastErr += `${model}: ${e?.message || 'timeout'} | `;
+      }
+    }
+
+    return res.status(500).json({ error: 'Gemini request failed', details: lastErr });
+  } catch (err: any) {
+    return res.status(500).json({ error: 'Copilot server error', details: String(err?.message || err) });
+  }
+}
