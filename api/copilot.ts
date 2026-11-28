@@ -12,7 +12,17 @@ export default async function handler(req: any, res: any) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const { message, history = [], mode = '2025', campaigns = [], tasks = [], decisionLog = [] } = body;
 
-    // 1. Dynamically discover live flash models available for this API key
+    // Pre-compute exact live totals on the server so the LLM never mis-adds
+    const totalSpend = campaigns.reduce((s: number, c: any) => s + (Number(c.spend) || 0), 0);
+    const totalBudget = campaigns.reduce((s: number, c: any) => s + (Number(c.budget) || 0), 0);
+    const totalRegs = campaigns.reduce((s: number, c: any) => s + (Number(c.registrations) || 0), 0);
+    const totalConfirmed = campaigns.reduce((s: number, c: any) => s + (Number(c.confirmed) || 0), 0);
+    const totalAttendees = campaigns.reduce((s: number, c: any) => s + (Number(c.attendees) || 0), 0);
+    const blendedCAC = totalAttendees > 0 ? +(totalSpend / totalAttendees).toFixed(2) : 0;
+    const overallShowUp = totalRegs > 0 ? +((totalAttendees / totalRegs) * 100).toFixed(1) : 0;
+    const serverTotals = { totalSpend, totalBudget, totalRegs, totalConfirmed, totalAttendees, blendedCAC, overallShowUp };
+
+    // Discover live models and prefer full flash over flash-lite
     const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
     const listData: any = await listRes.json();
     const available: string[] = (listData.models || [])
@@ -20,25 +30,25 @@ export default async function handler(req: any, res: any) {
       .map((m: any) => String(m.name || '').replace(/^models\//, ''))
       .filter((n: string) => n.includes('gemini') && !n.includes('embedding') && !n.includes('vision'));
 
-    // Prefer newest flash models first
-    const flashModels = available.filter(n => n.includes('flash')).sort().reverse();
-    const candidates = [...new Set([...flashModels, ...available])].slice(0, 5);
+    const fullFlash = available.filter(n => n.includes('flash') && !n.includes('lite')).sort().reverse();
+    const liteFlash = available.filter(n => n.includes('flash') && n.includes('lite')).sort().reverse();
+    const candidates = [...new Set([...fullFlash, ...liteFlash, ...available])].slice(0, 5);
 
     const systemPrompt = `You are the Growth Analyst Copilot for CampusFest Mumbai (Challenge A: Attendee Growth, by Anshika Mishra).
 STRICT RULES:
-1. Answer ONLY using the live JSON data below. Recalculate every total, Show-Up % (attendees / registrations * 100), and Cost/Attendee (spend / attendees) directly from the current JSON.
-2. When ranking best/worst campaign by cost, exclude Direct / Walk-In (spend === 0).
-3. Clearly separate "Observed Data" from "Assumption".
-4. If asked about fields not in the data (attendee age, gender, GPA, ticket revenue, sponsor bank receipts, ad creatives, or causal proof), state plainly that the dataset cannot answer it and say what tracking is needed.
-5. Keep replies concise (under 110 words), direct, in short bullets, with NO long dashes.
+1. Always use the exact VERIFIED_TOTALS below as your starting baseline (never re-sum spend or attendees in your head).
+2. Show-Up % = (attendees / registrations) * 100. Cost/Attendee = spend / attendees.
+3. Exclude Direct / Walk-In (spend === 0) when ranking best or worst campaign by cost.
+4. Clearly separate "Observed Data" from "Assumption". Only mention out-of-scope fields if the user actually asks about missing data (like age, gender, GPA, ticket revenue, bank cash, ad creatives, or causal proof).
+5. Keep replies concise (under 100 words), crisp bullets, no long dashes, and double-check all arithmetic.
 6. If proposing a campaign pause or budget shift, append one XML block at the very end:
 <action>{"type":"reallocate","fromId":"C02","toId":"C04","amount":30000,"summary":"Pause Paid Social and shift ₹30,000 to College Partnerships"}</action>
 
-LIVE STATE (Mode: ${mode}):
-Campaigns: ${JSON.stringify(campaigns)}
-Tasks: ${JSON.stringify(tasks)}
-Decision Log: ${JSON.stringify(decisionLog)}
-Recent Chat: ${JSON.stringify(history.slice(-6))}`;
+VERIFIED_TOTALS (Mode: ${mode}): ${JSON.stringify(serverTotals)}
+CAMPAIGNS: ${JSON.stringify(campaigns)}
+TASKS: ${JSON.stringify(tasks)}
+DECISION_LOG: ${JSON.stringify(decisionLog)}
+RECENT_CHAT: ${JSON.stringify(history.slice(-6))}`;
 
     let lastErr = '';
     for (const model of candidates) {
@@ -64,7 +74,7 @@ Recent Chat: ${JSON.stringify(history.slice(-6))}`;
         try { action = JSON.parse(match[1].trim()); } catch {}
         text = text.replace(/<action>[\s\S]*?<\/action>/, '').trim();
       }
-      return res.status(200).json({ reply: text, action, source: 'gemini', model });
+      return res.status(200).json({ reply: text, action, source: 'gemini', model: 'Live Data' });
     }
 
     return res.status(500).json({ error: 'No available Gemini model succeeded.', details: lastErr, candidates });
