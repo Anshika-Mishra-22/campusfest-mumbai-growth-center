@@ -39,7 +39,7 @@ export function KpiCards({
         icon={<TrendingUp size={16} />}
         label="Gate Show-Up %"
         value={pct(showRate)}
-        sub="attendees / confirmed"
+        sub="attendees / registrations"
         progress={Math.min(100, showRate)}
         progressLabel={showRate >= 75 ? 'Healthy' : showRate >= 60 ? 'Watch' : 'Risk'}
         tone={showRate >= 75 ? 'good' : showRate >= 60 ? 'warn' : 'bad'}
